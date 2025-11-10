@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comprar números de la rifa 🎟️</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background-color: #f4f4f9;
+            padding: 20px;
+        }
+        .number {
+            display: inline-block;
+            width: 50px;
+            height: 50px;
+            line-height: 50px;
+            margin: 5px;
+            text-align: center;
+            border-radius: 50%;
+            color: white;
+            cursor: pointer;
+        }
+        .available { background-color: green; }
+        .taken { background-color: red; }
+        .selected { background-color: yellow; color: black; }
+        input, button {
+            padding: 10px;
+            margin-top: 10px;
+            width: 80%;
+            max-width: 300px;
+        }
+        button {
+            background-color: #00a650;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #008a4b;
+        }
+    </style>
+</head>
+<body>
+    <h1>Compra tu número 🎟️</h1>
+    <input type="text" id="buyerName" placeholder="Nombre completo" />
+    <br>
+    <input type="text" id="buyerPhone" placeholder="Teléfono" />
+    <br>
+    <h2>Selecciona tu(s) número(s)</h2>
+    <div id="numbersList"></div>
+    <button id="payButton">Pagar con MercadoPago 💳</button>
+
+    <!-- SDK de MercadoPago -->
+    <script src="https://sdk.mercadopago.com/js/v2"></script>
+    <script>
+        // Inicializar MercadoPago (Reemplaza con tu clave pública)
+        const mp = new MercadoPago('TU_KEY_PUBLICA', { locale: 'es-CL' });
+
+        // Recuperar cantidad de números
+        const storedNumberCount = localStorage.getItem('numberCount') || '50';
+        let numbers = Array.from({ length: parseInt(storedNumberCount, 10) }, (_, i) => i + 1);
+
+        // Recuperar registros existentes del localStorage
+        let entries = JSON.parse(localStorage.getItem('entries')) || [];
+        const takenNumbers = new Set(entries.flatMap(entry => entry.numbers));
+        const selectedNumbers = new Set();
+
+        // Mostrar lista de números
+        function updateNumbersList() {
+            const list = document.getElementById('numbersList');
+            list.innerHTML = '';
+            numbers.forEach(num => {
+                const div = document.createElement('div');
+                div.textContent = num;
+                div.className = `number ${selectedNumbers.has(num) ? 'selected' : takenNumbers.has(num) ? 'taken' : 'available'}`;
+                div.onclick = () => toggleSelection(num);
+                list.appendChild(div);
+            });
+        }
+
+        function toggleSelection(num) {
+            if (takenNumbers.has(num)) return;
+            if (selectedNumbers.has(num)) {
+                selectedNumbers.delete(num);
+            } else {
+                selectedNumbers.add(num);
+            }
+            updateNumbersList();
+        }
+
+        document.getElementById('payButton').addEventListener('click', async () => {
+            const name = document.getElementById('buyerName').value.trim();
+            const phone = document.getElementById('buyerPhone').value.trim();
+            if (!name || !phone || selectedNumbers.size === 0) {
+                alert('Completa los campos y selecciona al menos un número.');
+                return;
+            }
+
+            const pricePerNumber = 2000; // CLP por número
+            const totalAmount = selectedNumbers.size * pricePerNumber;
+
+            try {
+                // Crear preferencia en tu servidor
+                const res = await fetch('https://TU_SERVIDOR/create_preference', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        title: `Compra de ${selectedNumbers.size} número(s) para rifa`,
+                        quantity: selectedNumbers.size,
+                        price: pricePerNumber
+                    })
+                });
+                const data = await res.json();
+
+                if (!data.id) {
+                    alert('Error al generar la preferencia de pago.');
+                    return;
+                }
+
+                // Abrir checkout de MercadoPago
+                mp.checkout({
+                    preference: {
+                        id: data.id
+                    },
+                    autoOpen: true
+                });
+
+                // Después del pago confirmado, registramos entrada en localStorage
+                // (Simulación directa — en producción el backend debe validar pago)
+                const newEntry = { name, phone, numbers: Array.from(selectedNumbers) };
+                entries.push(newEntry);
+                localStorage.setItem('entries', JSON.stringify(entries));
+                alert('Compra registrada. ¡Suerte en la rifa!');
+                selectedNumbers.clear();
+                updateNumbersList();
+
+            } catch (err) {
+                console.error(err);
+                alert('No se pudo iniciar el pago');
+            }
+        });
+
+        updateNumbersList();
+    </script>
+</body>
+</html>
